@@ -158,20 +158,49 @@ function storedRow(doc, date, cat, itemId) {
   const day = (doc.dailyStock || {})[dailyKey(date, cat)] || {};
   return day[itemId] || {};
 }
+// Normalisasi nama produk untuk pencocokan otomatis: huruf besar, spasi dirapikan.
+function normName(s) {
+  return String(s || '').toUpperCase().trim().replace(/\s+/g, ' ');
+}
+// Indeks jumlah produksi per (tanggal, lini, nama ternormalisasi, satuan), di-cache per dokumen.
+const autoIndexCache = new WeakMap();
+function autoIndex(doc) {
+  let idx = autoIndexCache.get(doc);
+  if (idx) return idx;
+  idx = {};
+  (doc.productionEntries || []).forEach((e) => {
+    if (!e || !e.date || !e.line) return;
+    const key = `${e.date}|${e.line}|${normName(e.product)}|${e.unit}`;
+    idx[key] = (idx[key] || 0) + parseNumOr0(e.qty);
+  });
+  autoIndexCache.set(doc, idx);
+  return idx;
+}
+// QTY IN otomatis dari entri produksi: jumlah hasil produksi pada tanggal yang sama
+// yang namanya sama dengan nama finish good dan satuannya sama.
+// Kategori fg-tas hanya dari lini tas, fg-injeksi hanya dari lini injeksi;
+// pasta & pigmen selalu 0 (bahan baku tetap diisi manual).
+function autoInOf(doc, date, cat, item) {
+  if (!item || (cat !== 'fg-tas' && cat !== 'fg-injeksi')) return 0;
+  const line = cat === 'fg-tas' ? 'tas' : 'injeksi';
+  return autoIndex(doc)[`${date}|${line}|${normName(item.name)}|${item.unit}`] || 0;
+}
 // SOH satu item di satu tanggal, dari baris tersimpan (BEGIN tersimpan, kalau kosong pakai SOH hari sebelumnya).
 function sohOf(doc, date, cat, itemId) {
   const row = storedRow(doc, date, cat, itemId);
   const b = row.begin === '' || row.begin === null || row.begin === undefined ? prevSoh(doc, date, cat, itemId) : parseNumOr0(row.begin);
-  return b + parseNumOr0(row.in) - parseNumOr0(row.out);
+  const item = (doc.dailyItems || []).find((it) => it.id === itemId);
+  return b + parseNumOr0(row.in) + autoInOf(doc, date, cat, item) - parseNumOr0(row.out);
 }
 function prevSoh(doc, date, cat, itemId) {
-  // Cari mundur tanggal sebelumnya yang punya baris tersimpan untuk item ini.
+  // Cari mundur tanggal sebelumnya yang punya data untuk item ini
+  // (baris tersimpan, atau entri produksi otomatis).
+  const item = (doc.dailyItems || []).find((it) => it.id === itemId);
   for (let i = 1; i <= 370; i++) {
     const d = shiftDateStr(date, -i);
     const row = storedRow(doc, d, cat, itemId);
-    if (row.begin !== undefined || row.in !== undefined || row.out !== undefined) {
-      const b = row.begin === '' || row.begin === null || row.begin === undefined ? prevSoh(doc, d, cat, itemId) : parseNumOr0(row.begin);
-      return b + parseNumOr0(row.in) - parseNumOr0(row.out);
+    if (row.begin !== undefined || row.in !== undefined || row.out !== undefined || autoInOf(doc, d, cat, item) > 0) {
+      return sohOf(doc, d, cat, itemId);
     }
   }
   return 0;
@@ -180,10 +209,11 @@ function prevSoh(doc, date, cat, itemId) {
 function effBegin(doc, date, cat, itemId) {
   const row = storedRow(doc, date, cat, itemId);
   if (row.begin !== '' && row.begin !== null && row.begin !== undefined) return row.begin;
+  const item = (doc.dailyItems || []).find((it) => it.id === itemId);
   for (let i = 1; i <= 370; i++) {
     const d = shiftDateStr(date, -i);
     const r = storedRow(doc, d, cat, itemId);
-    if (r.begin !== undefined || r.in !== undefined || r.out !== undefined) return sohOf(doc, d, cat, itemId);
+    if (r.begin !== undefined || r.in !== undefined || r.out !== undefined || autoInOf(doc, d, cat, item) > 0) return sohOf(doc, d, cat, itemId);
   }
   return '';
 }
@@ -393,10 +423,11 @@ export default function Page() {
     const rows = items.map((it, i) => {
       const row = storedRow(doc, date, cat, it.id);
       const begin = effBegin(doc, date, cat, it.id);
-      const inn = parseNumOr0(row.in);
+      const auto = autoInOf(doc, date, cat, it);
+      const inn = parseNumOr0(row.in) + auto;
       const out = parseNumOr0(row.out);
       const soh = (begin === '' ? 0 : parseNumOr0(begin)) + inn - out;
-      return { no: i + 1, code: it.code || '', name: it.name, unit: it.unit, begin, in: inn, out, soh };
+      return { no: i + 1, code: it.code || '', name: it.name, unit: it.unit, begin, in: inn, auto, out, soh };
     });
     const totIn = rows.reduce((a, r) => a + r.in, 0);
     const totOut = rows.reduce((a, r) => a + r.out, 0);
@@ -652,6 +683,7 @@ export default function Page() {
                         onChange={(ev) => setDailyCell(date, cat, itemId, 'in', ev.target.value)}
                         style={S.inputCell}
                       />
+                      {r.auto > 0 ? <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>otomatis +{fmtNum(r.auto)} dari produksi</div> : null}
                     </td>
                     <td style={S.tdR}>
                       <input
@@ -676,7 +708,7 @@ export default function Page() {
             </tfoot>
           </table>
         </div>
-        <p style={S.hint}>BEGIN terisi otomatis dari SOH hari sebelumnya dan bisa dikoreksi manual. Angka boleh pakai koma desimal (contoh: 7,2). SOH = BEGIN + QTY IN − QTY OUT.</p>
+        <p style={S.hint}>BEGIN terisi otomatis dari SOH hari sebelumnya dan bisa dikoreksi manual. Angka boleh pakai koma desimal (contoh: 7,2). SOH = BEGIN + QTY IN − QTY OUT.{cat.startsWith('fg') ? ' QTY IN = isian manual + hasil produksi otomatis; nama produk harus sama dengan nama finish good dan satuannya harus sama.' : ''}</p>
       </div>
     );
   };
