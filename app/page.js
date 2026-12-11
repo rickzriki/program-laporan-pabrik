@@ -677,12 +677,16 @@ export default function Page() {
                       />
                     </td>
                     <td style={S.tdR}>
-                      <input
-                        type="text" inputMode="decimal" aria-label={`Qty In ${r.name}`}
-                        value={row.in === undefined || row.in === null ? '' : String(row.in)}
-                        onChange={(ev) => setDailyCell(date, cat, itemId, 'in', ev.target.value)}
-                        style={S.inputCell}
-                      />
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{fmtNum(r.in)}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, justifyContent: 'flex-end' }}>
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>manual</span>
+                        <input
+                          type="text" inputMode="decimal" aria-label={`Qty In manual ${r.name}`}
+                          value={row.in === undefined || row.in === null ? '' : String(row.in)}
+                          onChange={(ev) => setDailyCell(date, cat, itemId, 'in', ev.target.value)}
+                          style={{ ...S.inputCell, width: 76, padding: '3px 6px', fontSize: 12 }}
+                        />
+                      </div>
                       {r.auto > 0 ? <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>otomatis +{fmtNum(r.auto)} dari produksi</div> : null}
                     </td>
                     <td style={S.tdR}>
