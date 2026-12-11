@@ -301,6 +301,7 @@ export default function Page() {
 
   // Hasil Produksi
   const [hLine, setHLine] = useState('tas');
+  const [hasilSearch, setHasilSearch] = useState('');
   const [hDate, setHDate] = useState('');
   const [manageHasil, setManageHasil] = useState(false);
   // Form kelola barang Hasil Produksi (terpisah dari Kelola Barang Stok Bahan Baku)
@@ -1284,8 +1285,8 @@ export default function Page() {
               <h1 style={S.h1}>Hasil Produksi</h1>
               <p style={S.lead}>Laporan stok finish good — format sama seperti laporan stok harian (BEGIN / QTY IN / QTY OUT / SOH).</p>
               <div style={S.segWrap}>
-                <button type="button" style={S.segBtn(hLine === 'tas')} onClick={() => { setHLine('tas'); setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Mesin Tas</button>
-                <button type="button" style={S.segBtn(hLine === 'injeksi')} onClick={() => { setHLine('injeksi'); setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Mesin Injection</button>
+                <button type="button" style={S.segBtn(hLine === 'tas')} onClick={() => { setHLine('tas'); setHasilSearch(''); setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Mesin Tas</button>
+                <button type="button" style={S.segBtn(hLine === 'injeksi')} onClick={() => { setHLine('injeksi'); setHasilSearch(''); setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Mesin Injection</button>
               </div>
               <div style={S.panel}>
                 <h3 style={S.h3}>{hLine === 'injeksi' ? CATEGORIES['fg-injeksi'].title : CATEGORIES['fg-tas'].title} — {fmtDateLong(hDate || today)}</h3>
@@ -1296,7 +1297,8 @@ export default function Page() {
                   <button type="button" style={S.btnSec} onClick={() => downloadDailyCsv(hDate || today, hLine === 'injeksi' ? 'fg-injeksi' : 'fg-tas')}>Unduh CSV</button>
                   <button type="button" style={S.btnSec} onClick={() => downloadDailyXlsx(hDate || today, hLine === 'injeksi' ? 'fg-injeksi' : 'fg-tas')}>Unduh Excel (.xlsx)</button>
                 </div>
-                {renderDailyTable(hDate || today, hLine === 'injeksi' ? 'fg-injeksi' : 'fg-tas')}
+                <input type="text" value={hasilSearch} onChange={(e) => setHasilSearch(e.target.value)} placeholder="Cari nama barang..." aria-label="Cari nama barang" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
+                {renderDailyTable(hDate || today, hLine === 'injeksi' ? 'fg-injeksi' : 'fg-tas', hasilSearch)}
                 <div style={{ marginTop: 16 }}>
                   <button type="button" style={S.btnSec} onClick={() => setManageHasil(!manageHasil)}>{manageHasil ? 'Tutup Kelola Barang' : 'Kelola Barang (tambah / ubah / hapus)'}</button>
                 </div>
