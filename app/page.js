@@ -252,6 +252,7 @@ export default function Page() {
 
   // Stok Bahan Baku
   const [stokSub, setStokSub] = useState('pasta');
+  const [stokSearch, setStokSearch] = useState('');
   const [sDate, setSDate] = useState('');
   const [cardMatId, setCardMatId] = useState('');
   const [manageMat, setManageMat] = useState(false);
@@ -547,6 +548,14 @@ export default function Page() {
   /* ---------- Stok Bahan Baku ---------- */
   const isDailyCat = stokSub === 'pasta' || stokSub === 'pigmen';
   const cardMaterials = materials.filter((m) => m.line === stokSub);
+  const stokQ = stokSearch.trim().toLowerCase();
+  const cardMaterialsShown = stokQ
+    ? cardMaterials.filter((m) => [m.name, m.supplier, m.spec].some((f) => String(f || '').toLowerCase().includes(stokQ)))
+    : cardMaterials;
+  const cikupaShown = stokSub === 'tas' && stokQ
+    ? cikupa.filter((r) => [r.name, r.supplier, r.spec, r.note].some((f) => String(f || '').toLowerCase().includes(stokQ)))
+    : cikupa;
+  const cikupaShownTotal = cikupaShown.reduce((a, r) => a + parseNumOr0(r.qty), 0);
   const cardMat = materials.find((m) => m.id === cardMatId) || cardMaterials[0] || null;
   const cardEntries = cardMat ? cardRows(doc, cardMat.id) : [];
   const tasMaterials = materials.filter((m) => m.line === 'tas');
@@ -657,8 +666,14 @@ export default function Page() {
 
   const dailyRows = isDailyCat ? dailyReportData(sDate || today, stokSub) : null;
 
-  const renderDailyTable = (date, cat) => {
+  const renderDailyTable = (date, cat, query = '') => {
     const d = dailyReportData(date, cat);
+    const q = String(query || '').trim().toLowerCase();
+    const rows = q
+      ? d.rows.filter((r) => r.name.toLowerCase().includes(q) || String(r.code || '').toLowerCase().includes(q))
+      : d.rows;
+    const totIn = rows.reduce((a, r) => a + r.in, 0);
+    const totOut = rows.reduce((a, r) => a + r.out, 0);
     return (
       <div>
         <div style={S.tableWrap}>
@@ -676,7 +691,7 @@ export default function Page() {
               </tr>
             </thead>
             <tbody>
-              {d.rows.map((r) => {
+              {rows.map((r) => {
                 const itemId = dailyItems.find((it) => it.category === cat && it.name === r.name)?.id;
                 const row = itemId ? storedRow(doc, date, cat, itemId) : {};
                 return (
@@ -719,12 +734,15 @@ export default function Page() {
                   </tr>
                 );
               })}
+              {q && rows.length === 0 ? (
+                <tr><td colSpan={cat.startsWith('fg') ? 8 : 7} style={{ ...S.td, color: '#6b7280' }}>Tidak ada hasil untuk "{String(query).trim()}"</td></tr>
+              ) : null}
             </tbody>
             <tfoot>
               <tr>
                 <td style={{ ...S.td, fontWeight: 800 }} colSpan={cat.startsWith('fg') ? 5 : 4}>TOTAL</td>
-                <td style={S.tdNum}>{fmtNum(d.totIn)}</td>
-                <td style={S.tdNum}>{fmtNum(d.totOut)}</td>
+                <td style={S.tdNum}>{fmtNum(totIn)}</td>
+                <td style={S.tdNum}>{fmtNum(totOut)}</td>
                 <td style={S.tdNum}></td>
               </tr>
             </tfoot>
@@ -995,7 +1013,7 @@ export default function Page() {
               <p style={S.lead}>Kartu stok bahan, laporan stok harian pasta &amp; pigmen, dan stok spunbond Cikupa.</p>
               <div style={S.segWrap}>
                 {STOCK_SUBS.map((s) => (
-                  <button key={s.id} type="button" style={S.segBtn(stokSub === s.id)} onClick={() => setStokSub(s.id)}>{s.label}</button>
+                  <button key={s.id} type="button" style={S.segBtn(stokSub === s.id)} onClick={() => { setStokSub(s.id); setStokSearch(''); }}>{s.label}</button>
                 ))}
               </div>
 
@@ -1009,7 +1027,8 @@ export default function Page() {
                     <button type="button" style={S.btnSec} onClick={() => downloadDailyCsv(sDate || today, stokSub)}>Unduh CSV</button>
                     <button type="button" style={S.btnSec} onClick={() => downloadDailyXlsx(sDate || today, stokSub)}>Unduh Excel (.xlsx)</button>
                   </div>
-                  {renderDailyTable(sDate || today, stokSub)}
+                  <input type="text" value={stokSearch} onChange={(e) => setStokSearch(e.target.value)} placeholder="Cari nama barang..." aria-label="Cari nama barang" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
+                  {renderDailyTable(sDate || today, stokSub, stokSearch)}
                   <div style={{ marginTop: 16 }}>
                     <button type="button" style={S.btnSec} onClick={() => setManageItems(!manageItems)}>{manageItems ? 'Tutup Kelola Barang' : 'Kelola Barang (tambah / ubah / hapus)'}</button>
                   </div>
@@ -1053,12 +1072,13 @@ export default function Page() {
                 <div>
                   <div style={S.panel}>
                     <h3 style={S.h3}>Kartu Stok — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'}</h3>
+                    <input type="text" value={stokSearch} onChange={(e) => setStokSearch(e.target.value)} placeholder="Cari nama material..." aria-label="Cari nama material" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
                     <label style={S.label}>Pilih Material</label>
                     <div style={S.segWrap}>
-                      {cardMaterials.map((m) => (
+                      {cardMaterialsShown.map((m) => (
                         <button key={m.id} type="button" style={S.segBtn(cardMatId === m.id)} onClick={() => setCardMatId(m.id)}>{m.name}</button>
                       ))}
-                      {!cardMaterials.length ? <span style={S.empty}>Belum ada material untuk lini ini.</span> : null}
+                      {!cardMaterials.length ? <span style={S.empty}>Belum ada material untuk lini ini.</span> : (!cardMaterialsShown.length ? <span style={S.empty}>Tidak ada hasil untuk "{stokSearch.trim()}"</span> : null)}
                     </div>
                     {cardMat && (
                       <div>
@@ -1184,14 +1204,15 @@ export default function Page() {
 
                   {stokSub === 'tas' && (
                     <div style={S.panel}>
-                      <h3 style={S.h3}>Stok Bahan Spunbond di Cikupa — Total {fmtNum(cikupaTotal)} Roll</h3>
+                      <h3 style={S.h3}>Stok Bahan Spunbond di Cikupa — Total {fmtNum(cikupaShownTotal)} Roll</h3>
+                      <input type="text" value={stokSearch} onChange={(e) => setStokSearch(e.target.value)} placeholder="Cari warna bahan..." aria-label="Cari warna bahan" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
                       <div style={S.tableWrap}>
                         <table style={S.table}>
                           <thead>
                             <tr><th style={S.th}>No</th><th style={S.th}>Warna Bahan</th><th style={S.th}>Nama PT</th><th style={S.th}>Ukuran</th><th style={S.thR}>Jumlah Roll</th><th style={S.th}>Keterangan</th></tr>
                           </thead>
                           <tbody>
-                            {cikupa.map((r, i) => (
+                            {cikupaShown.map((r, i) => (
                               <tr key={i}>
                                 <td style={S.td}>{i + 1}</td>
                                 <td style={S.td}>{r.name}</td>
@@ -1206,9 +1227,10 @@ export default function Page() {
                                 ) : null}</td>
                               </tr>
                             ))}
+                            {stokQ && !cikupaShown.length ? <tr><td colSpan={6} style={{ ...S.td, color: '#6b7280' }}>Tidak ada hasil untuk "{stokSearch.trim()}"</td></tr> : null}
                           </tbody>
                           <tfoot>
-                            <tr><td style={{ ...S.td, fontWeight: 800 }} colSpan={4}>TOTAL</td><td style={S.tdNum}>{fmtNum(cikupaTotal)}</td><td style={S.td}></td></tr>
+                            <tr><td style={{ ...S.td, fontWeight: 800 }} colSpan={4}>TOTAL</td><td style={S.tdNum}>{fmtNum(cikupaShownTotal)}</td><td style={S.td}></td></tr>
                           </tfoot>
                         </table>
                       </div>
