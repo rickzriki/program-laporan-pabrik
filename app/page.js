@@ -299,8 +299,14 @@ export default function Page() {
   const [noteLoadedFor, setNoteLoadedFor] = useState({ tas: '', injeksi: '' });
 
   // Hasil Produksi
-  const [hLine, setHLine] = useState('injeksi');
+  const [hLine, setHLine] = useState('tas');
   const [hDate, setHDate] = useState('');
+  const [manageHasil, setManageHasil] = useState(false);
+  // Form kelola barang Hasil Produksi (terpisah dari Kelola Barang Stok Bahan Baku)
+  const [hgCode, setHgCode] = useState('');
+  const [hgName, setHgName] = useState('');
+  const [hgUnit, setHgUnit] = useState('DUS');
+  const [hgEditId, setHgEditId] = useState(null);
 
   const loadedRef = useRef(false);
   const docRef = useRef(doc);
@@ -607,6 +613,18 @@ export default function Page() {
     const next = { ...doc, dailyItems: itEditId ? dailyItems.map((x) => (x.id === itEditId ? rec : x)) : [...dailyItems, rec] };
     saveDoc(next);
     setItCode(''); setItName(''); setItUnit('DUS'); setItEditId(null);
+    showToast('Barang tersimpan.');
+  }
+  function submitHasilItem(e) {
+    e.preventDefault();
+    const name = hgName.trim().toUpperCase();
+    if (!name) return showToast('Nama barang wajib diisi.');
+    const existing = hgEditId ? dailyItems.find((x) => x.id === hgEditId) : null;
+    const cat = existing ? existing.category : (hLine === 'tas' ? 'fg-tas' : 'fg-injeksi');
+    const rec = { id: hgEditId || uid(), category: cat, code: hgCode.trim(), name, unit: hgUnit.trim().toUpperCase() || 'DUS' };
+    const next = { ...doc, dailyItems: hgEditId ? dailyItems.map((x) => (x.id === hgEditId ? rec : x)) : [...dailyItems, rec] };
+    saveDoc(next);
+    setHgCode(''); setHgName(''); setHgUnit('DUS'); setHgEditId(null);
     showToast('Barang tersimpan.');
   }
   function deleteItem(id) {
@@ -1244,8 +1262,8 @@ export default function Page() {
               <h1 style={S.h1}>Hasil Produksi</h1>
               <p style={S.lead}>Laporan stok finish good — format sama seperti laporan stok harian (BEGIN / QTY IN / QTY OUT / SOH).</p>
               <div style={S.segWrap}>
-                <button type="button" style={S.segBtn(hLine === 'injeksi')} onClick={() => setHLine('injeksi')}>Mesin Injection (40001–40029)</button>
-                <button type="button" style={S.segBtn(hLine === 'tas')} onClick={() => setHLine('tas')}>Mesin Tas (50001–50031)</button>
+                <button type="button" style={S.segBtn(hLine === 'tas')} onClick={() => { setHLine('tas'); setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Mesin Tas</button>
+                <button type="button" style={S.segBtn(hLine === 'injeksi')} onClick={() => { setHLine('injeksi'); setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Mesin Injection</button>
               </div>
               <div style={S.panel}>
                 <h3 style={S.h3}>{hLine === 'injeksi' ? CATEGORIES['fg-injeksi'].title : CATEGORIES['fg-tas'].title} — {fmtDateLong(hDate || today)}</h3>
@@ -1257,6 +1275,42 @@ export default function Page() {
                   <button type="button" style={S.btnSec} onClick={() => downloadDailyXlsx(hDate || today, hLine === 'injeksi' ? 'fg-injeksi' : 'fg-tas')}>Unduh Excel (.xlsx)</button>
                 </div>
                 {renderDailyTable(hDate || today, hLine === 'injeksi' ? 'fg-injeksi' : 'fg-tas')}
+                <div style={{ marginTop: 16 }}>
+                  <button type="button" style={S.btnSec} onClick={() => setManageHasil(!manageHasil)}>{manageHasil ? 'Tutup Kelola Barang' : 'Kelola Barang (tambah / ubah / hapus)'}</button>
+                </div>
+                {manageHasil && (
+                  <div style={{ marginTop: 14, borderTop: '1px solid #e5e7eb', paddingTop: 14 }}>
+                    <form onSubmit={submitHasilItem}>
+                      <div style={S.grid2}>
+                        <div>
+                          <label style={S.label}>Kode (boleh kosong)</label>
+                          <input type="text" style={S.input} value={hgCode} onChange={(e) => setHgCode(e.target.value)} placeholder="Contoh: 50001" />
+                        </div>
+                        <div>
+                          <label style={S.label}>Satuan</label>
+                          <input type="text" style={S.input} value={hgUnit} onChange={(e) => setHgUnit(e.target.value)} placeholder="DUS / BALL" />
+                        </div>
+                      </div>
+                      <label style={S.label}>Nama Barang <span style={S.req}>*</span></label>
+                      <input type="text" style={S.input} value={hgName} onChange={(e) => setHgName(e.target.value)} placeholder="Nama barang" />
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="submit" style={S.btnSmall}>{hgEditId ? 'Simpan Perubahan' : 'Tambah Barang'}</button>
+                        {hgEditId ? <button type="button" style={S.btnSec} onClick={() => { setHgEditId(null); setHgCode(''); setHgName(''); setHgUnit('DUS'); }}>Batal</button> : null}
+                      </div>
+                    </form>
+                    <div style={{ marginTop: 12 }}>
+                      {dailyItems.filter((it) => it.category === (hLine === 'tas' ? 'fg-tas' : 'fg-injeksi')).map((it) => (
+                        <div key={it.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '6px 0', borderBottom: '1px solid #f3f4f6', fontSize: 14 }}>
+                          <span>{it.code ? `${it.code} — ` : ''}{it.name} ({it.unit})</span>
+                          <span style={{ display: 'flex', gap: 6 }}>
+                            <button type="button" style={S.btnSec} onClick={() => { setHgEditId(it.id); setHgCode(it.code || ''); setHgName(it.name); setHgUnit(it.unit); }}>Edit</button>
+                            <button type="button" style={S.btnDanger} onClick={() => deleteItem(it.id)}>Hapus</button>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
