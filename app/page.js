@@ -98,9 +98,12 @@ const S = {
   hint: { fontSize: 13, color: '#6b7280', lineHeight: 1.5, margin: '0 0 12px' },
   fieldHint: { fontSize: 12, color: '#6b7280', margin: '-4px 0 10px' },
   req: { color: '#dc2626' },
-  entry: { border: '1px solid #e5e7eb', borderRadius: 10, padding: '12px 14px', marginBottom: 10, background: '#fff' },
-  entryTop: { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' },
-  job: { fontWeight: 700, fontSize: 15, color: '#111827' },
+  entry: { border: '1px solid #e5e7eb', borderRadius: 10, padding: '8px 12px', marginBottom: 8, background: '#fff' },
+  entryTop: { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' },
+  entrySub: { display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 },
+  btnMini: { padding: '3px 9px', borderRadius: 6, border: '1px solid #d1d5db', fontSize: 12, lineHeight: 1.5, cursor: 'pointer', fontWeight: 600, fontFamily: 'inherit', background: '#fff', color: '#374151' },
+  btnMiniDanger: { padding: '3px 9px', borderRadius: 6, border: '1px solid #fecaca', fontSize: 12, lineHeight: 1.5, cursor: 'pointer', fontWeight: 600, fontFamily: 'inherit', background: '#fff', color: '#dc2626' },
+  job: { fontWeight: 700, fontSize: 14, color: '#111827' },
   who: { fontSize: 13, color: '#4b5563', marginTop: 2 },
   machine: { fontSize: 13, color: GREEN_DARK, fontWeight: 600, marginTop: 2 },
   note: { fontSize: 13, color: '#4b5563', marginTop: 6 },
@@ -972,16 +975,17 @@ export default function Page() {
           {list.map((e) => (
             <div key={e.id} style={S.entry}>
               <div style={S.entryTop}>
-                <div>
-                  <div style={S.machine}>Mesin: {e.machine}</div>
-                  <div style={S.job}>{e.product}</div>
-                  <div style={S.who}>{e.operator} — <span style={S.tagShift(e.shift)}>Shift {e.shift}</span></div>
-                </div>
+                <span style={S.job}>{e.product}</span>
                 <span style={S.qty}>{fmtNum(e.qty)} {e.unit}</span>
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                <button type="button" style={S.btnSec} onClick={() => editProduction(line, e)}>Edit</button>
-                <button type="button" style={S.btnDanger} onClick={() => deleteProduction(e.id)}>Hapus</button>
+              <div style={S.entrySub}>
+                <span style={{ ...S.who, marginTop: 0 }}>
+                  <span style={{ ...S.machine, marginTop: 0 }}>Mesin: {e.machine}</span> · {e.operator} — <span style={S.tagShift(e.shift)}>Shift {e.shift}</span>
+                </span>
+                <span style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+                  <button type="button" style={S.btnMini} onClick={() => editProduction(line, e)}>Edit</button>
+                  <button type="button" style={S.btnMiniDanger} onClick={() => deleteProduction(e.id)}>Hapus</button>
+                </span>
               </div>
             </div>
           ))}
