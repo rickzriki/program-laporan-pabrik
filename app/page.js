@@ -1159,14 +1159,6 @@ export default function Page() {
               {(stokSub === 'tas' || stokSub === 'injeksi') && (
                 <div>
                   <div style={S.panel}>
-                    <h3 style={S.h3}>Laporan Harian — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'} — {fmtDateLong(sDate || today)}</h3>
-                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-                      <label style={{ ...S.label, marginBottom: 0 }} htmlFor="sdate-mat">Tanggal</label>
-                      <input id="sdate-mat" type="date" style={{ ...S.input, width: 180, marginBottom: 0 }} value={sDate || today} onChange={(e) => setSDate(e.target.value)} />
-                    </div>
-                    {renderMatDailyTable(sDate || today, stokSub)}
-                  </div>
-                  <div style={S.panel}>
                     <h3 style={S.h3}>Kartu Stok — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'}</h3>
                     <input type="text" value={stokSearch} onChange={(e) => setStokSearch(e.target.value)} placeholder="Cari nama material..." aria-label="Cari nama material" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
                     <label style={S.label}>Pilih Material</label>
@@ -1296,6 +1288,14 @@ export default function Page() {
                         </div>
                       </div>
                     )}
+                  </div>
+                  <div style={S.panel}>
+                    <h3 style={S.h3}>Laporan Harian — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'} — {fmtDateLong(sDate || today)}</h3>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+                      <label style={{ ...S.label, marginBottom: 0 }} htmlFor="sdate-mat">Tanggal</label>
+                      <input id="sdate-mat" type="date" style={{ ...S.input, width: 180, marginBottom: 0 }} value={sDate || today} onChange={(e) => setSDate(e.target.value)} />
+                    </div>
+                    {renderMatDailyTable(sDate || today, stokSub)}
                   </div>
 
                   {stokSub === 'tas' && (
