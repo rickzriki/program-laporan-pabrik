@@ -281,7 +281,7 @@ export default function Page() {
   const [manageMat, setManageMat] = useState(false);
   const [manageItems, setManageItems] = useState(false);
   const [manageCikupa, setManageCikupa] = useState(false);
-  // Toggle "Kelola (edit/hapus)" riwayat mutasi kartu material (per lini, default tertutup)
+  // Toggle "Kelola Mutasi (edit/hapus)" riwayat mutasi kartu material (per lini, default tertutup)
   const [manageMut, setManageMut] = useState({ tas: false, injeksi: false });
   // Form mutasi kartu stok
   const [mDate, setMDate] = useState('');
@@ -1177,83 +1177,7 @@ export default function Page() {
                       ))}
                       {!cardMaterials.length ? <span style={S.empty}>Belum ada material untuk lini ini.</span> : (!cardMaterialsShown.length ? <span style={S.empty}>Tidak ada hasil untuk "{stokSearch.trim()}"</span> : null)}
                     </div>
-                    {cardMat && (
-                      <div>
-                        <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 10, padding: '12px 14px', marginBottom: 14, fontSize: 14, lineHeight: 1.6 }}>
-                          <div><strong>NAMA MATERIAL:</strong> {cardMat.name}</div>
-                          <div><strong>SUPPLIER:</strong> {cardMat.supplier || '—'}</div>
-                          <div><strong>BERAT / UKURAN:</strong> {cardMat.spec || '—'}</div>
-                          <div><strong>SATUAN:</strong> {cardMat.unit}</div>
-                          <div><strong>SISA TERAKHIR:</strong> <span style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800 }}>{fmtNum(cardBalance(doc, cardMat.id))} {cardMat.unit}</span></div>
-                        </div>
-                        <form onSubmit={submitMutation}>
-                          <div style={S.grid2}>
-                            <div>
-                              <label style={S.label}>Tanggal <span style={S.req}>*</span></label>
-                              <input type="date" style={S.input} value={mDate} onChange={(e) => setMDate(e.target.value)} placeholder={today} />
-                            </div>
-                            <div>
-                              <label style={S.label}>Jenis Mutasi <span style={S.req}>*</span></label>
-                              <select style={S.select} value={mType} onChange={(e) => setMType(e.target.value)}>
-                                <option value="KB">KB — Keluar Bahan</option>
-                                <option value="PB">PB — Penerimaan Bahan</option>
-                                <option value="STOCK AWAL">STOCK AWAL</option>
-                              </select>
-                            </div>
-                          </div>
-                          <label style={S.label}>Keterangan <span style={S.req}>*</span></label>
-                          <input
-                            type="text" style={S.input} value={mNote} onChange={(e) => setMNote(e.target.value)}
-                            placeholder={mType === 'PB' ? 'Nomor surat jalan (contoh: NO.SJ: …)' : mType === 'KB' ? 'Tujuan pemakaian (contoh: Untuk Tas Mcd Pink Fanta Batik)' : 'STOCK AWAL'}
-                          />
-                          <label style={S.label}>{mType === 'KB' ? 'KELUAR' : mType === 'STOCK AWAL' ? 'Jumlah Awal (SISA)' : 'MASUK'} <span style={S.req}>*</span></label>
-                          <input type="text" inputMode="decimal" style={S.input} value={mQty} onChange={(e) => setMQty(e.target.value)} placeholder="Jumlah" />
-                          {mType === 'KB' && (
-                            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, marginBottom: 10 }}>
-                              <input type="checkbox" checked={mNight} onChange={(e) => setMNight(e.target.checked)} /> Tanda shift malam
-                            </label>
-                          )}
-                          {mMsg.text ? <div style={mMsg.kind === 'err' ? S.err : S.ok}>{mMsg.text}</div> : null}
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                            <button type="submit" style={S.btn}>{mEditId ? 'Simpan Perubahan' : 'Tambah Mutasi'}</button>
-                            {mEditId ? <button type="button" style={S.btnSec} onClick={() => { setMEditId(null); setMDate(''); setMNote(''); setMQty(''); setMNight(false); setMType('KB'); }}>Batal Edit</button> : null}
-                            <button type="button" style={S.btnSec} onClick={() => downloadCardXlsx(cardMat)}>Unduh Excel (.xlsx)</button>
-                          </div>
-                        </form>
-                        <h4 style={S.secttl}>Riwayat Mutasi</h4>
-                        <div style={{ marginBottom: 10 }}>
-                          <button type="button" style={S.btnSec} onClick={() => setProdField(stokSub, setManageMut, !manageMut[stokSub])}>{manageMut[stokSub] ? 'Tutup Kelola' : 'Kelola (edit/hapus)'}</button>
-                        </div>
-                        {!cardEntries.length ? <div style={S.empty}>Belum ada mutasi untuk material ini.</div> : (
-                          <div style={S.tableWrap}>
-                            <table style={S.table}>
-                              <thead>
-                                <tr><th style={S.th}>No</th><th style={S.th}>Tanggal</th><th style={S.th}>Keterangan</th><th style={S.thR}>Masuk</th><th style={S.thR}>Keluar</th><th style={S.thR}>Sisa</th>{manageMut[stokSub] ? <th style={S.th}></th> : null}</tr>
-                              </thead>
-                              <tbody>
-                                {cardEntries.map((e, i) => (
-                                  <tr key={e.id}>
-                                    <td style={S.td}>{i + 1}</td>
-                                    <td style={S.td}>{e.date ? fmtDateLong(e.date).replace(/, \d{4}$/, '') : '—'}</td>
-                                    <td style={S.td}>{e.type === 'STOCK AWAL' ? 'STOCK AWAL' : `${e.type} (${e.note || ''})`}{e.night ? <span style={S.nightTag}>shift malam</span> : null}</td>
-                                    <td style={S.tdR}>{e.type === 'KB' ? '' : fmtNum(parseNumOr0(e.masuk))}</td>
-                                    <td style={S.tdR}>{e.type === 'KB' ? fmtNum(parseNumOr0(e.keluar)) : ''}</td>
-                                    <td style={S.tdNum}>{fmtNum(e.sisa)}</td>
-                                    {manageMut[stokSub] ? (
-                                      <td style={{ ...S.td, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                        <button type="button" style={{ ...S.btnMini, marginRight: 6 }} onClick={() => editMutation(e)}>Edit</button>
-                                        <button type="button" style={S.btnMiniDanger} onClick={() => deleteMutation(e.id)}>Hapus</button>
-                                      </td>
-                                    ) : null}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div style={{ marginTop: 16 }}>
+                    <div style={{ marginBottom: 14 }}>
                       <button type="button" style={S.btnSec} onClick={() => setManageMat(!manageMat)}>{manageMat ? 'Tutup Kelola Material' : 'Kelola Material (tambah / ubah / hapus)'}</button>
                     </div>
                     {manageMat && (
@@ -1302,6 +1226,82 @@ export default function Page() {
                         </div>
                       </div>
                     )}
+                    {cardMat && (
+                      <div>
+                        <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 10, padding: '12px 14px', marginBottom: 14, fontSize: 14, lineHeight: 1.6 }}>
+                          <div><strong>NAMA MATERIAL:</strong> {cardMat.name}</div>
+                          <div><strong>SUPPLIER:</strong> {cardMat.supplier || '—'}</div>
+                          <div><strong>BERAT / UKURAN:</strong> {cardMat.spec || '—'}</div>
+                          <div><strong>SATUAN:</strong> {cardMat.unit}</div>
+                          <div><strong>SISA TERAKHIR:</strong> <span style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800 }}>{fmtNum(cardBalance(doc, cardMat.id))} {cardMat.unit}</span></div>
+                        </div>
+                        <form onSubmit={submitMutation}>
+                          <div style={S.grid2}>
+                            <div>
+                              <label style={S.label}>Tanggal <span style={S.req}>*</span></label>
+                              <input type="date" style={S.input} value={mDate} onChange={(e) => { setMDate(e.target.value); if (e.target.value) setSDate(e.target.value); }} placeholder={today} />
+                            </div>
+                            <div>
+                              <label style={S.label}>Jenis Mutasi <span style={S.req}>*</span></label>
+                              <select style={S.select} value={mType} onChange={(e) => setMType(e.target.value)}>
+                                <option value="KB">KB — Keluar Bahan</option>
+                                <option value="PB">PB — Penerimaan Bahan</option>
+                                <option value="STOCK AWAL">STOCK AWAL</option>
+                              </select>
+                            </div>
+                          </div>
+                          <label style={S.label}>Keterangan <span style={S.req}>*</span></label>
+                          <input
+                            type="text" style={S.input} value={mNote} onChange={(e) => setMNote(e.target.value)}
+                            placeholder={mType === 'PB' ? 'Nomor surat jalan (contoh: NO.SJ: …)' : mType === 'KB' ? 'Tujuan pemakaian (contoh: Untuk Tas Mcd Pink Fanta Batik)' : 'STOCK AWAL'}
+                          />
+                          <label style={S.label}>{mType === 'KB' ? 'KELUAR' : mType === 'STOCK AWAL' ? 'Jumlah Awal (SISA)' : 'MASUK'} <span style={S.req}>*</span></label>
+                          <input type="text" inputMode="decimal" style={S.input} value={mQty} onChange={(e) => setMQty(e.target.value)} placeholder="Jumlah" />
+                          {mType === 'KB' && (
+                            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, marginBottom: 10 }}>
+                              <input type="checkbox" checked={mNight} onChange={(e) => setMNight(e.target.checked)} /> Tanda shift malam
+                            </label>
+                          )}
+                          {mMsg.text ? <div style={mMsg.kind === 'err' ? S.err : S.ok}>{mMsg.text}</div> : null}
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button type="submit" style={S.btn}>{mEditId ? 'Simpan Perubahan' : 'Tambah Mutasi'}</button>
+                            {mEditId ? <button type="button" style={S.btnSec} onClick={() => { setMEditId(null); setMDate(''); setMNote(''); setMQty(''); setMNight(false); setMType('KB'); }}>Batal Edit</button> : null}
+                            <button type="button" style={S.btnSec} onClick={() => downloadCardXlsx(cardMat)}>Unduh Excel (.xlsx)</button>
+                          </div>
+                        </form>
+                        <h4 style={S.secttl}>Riwayat Mutasi</h4>
+                        <div style={{ marginBottom: 10 }}>
+                          <button type="button" style={S.btnSec} onClick={() => setProdField(stokSub, setManageMut, !manageMut[stokSub])}>{manageMut[stokSub] ? 'Tutup Kelola Mutasi' : 'Kelola Mutasi (edit/hapus)'}</button>
+                        </div>
+                        {!cardEntries.length ? <div style={S.empty}>Belum ada mutasi untuk material ini.</div> : (
+                          <div style={S.tableWrap}>
+                            <table style={S.table}>
+                              <thead>
+                                <tr><th style={S.th}>No</th><th style={S.th}>Tanggal</th><th style={S.th}>Keterangan</th><th style={S.thR}>Masuk</th><th style={S.thR}>Keluar</th><th style={S.thR}>Sisa</th>{manageMut[stokSub] ? <th style={S.th}></th> : null}</tr>
+                              </thead>
+                              <tbody>
+                                {cardEntries.map((e, i) => (
+                                  <tr key={e.id}>
+                                    <td style={S.td}>{i + 1}</td>
+                                    <td style={S.td}>{e.date ? fmtDateLong(e.date).replace(/, \d{4}$/, '') : '—'}</td>
+                                    <td style={S.td}>{e.type === 'STOCK AWAL' ? 'STOCK AWAL' : `${e.type} (${e.note || ''})`}{e.night ? <span style={S.nightTag}>shift malam</span> : null}</td>
+                                    <td style={S.tdR}>{e.type === 'KB' ? '' : fmtNum(parseNumOr0(e.masuk))}</td>
+                                    <td style={S.tdR}>{e.type === 'KB' ? fmtNum(parseNumOr0(e.keluar)) : ''}</td>
+                                    <td style={S.tdNum}>{fmtNum(e.sisa)}</td>
+                                    {manageMut[stokSub] ? (
+                                      <td style={{ ...S.td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        <button type="button" style={{ ...S.btnMini, marginRight: 6 }} onClick={() => editMutation(e)}>Edit</button>
+                                        <button type="button" style={S.btnMiniDanger} onClick={() => deleteMutation(e.id)}>Hapus</button>
+                                      </td>
+                                    ) : null}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div style={S.panel}>
                     <h3 style={S.h3}>Laporan Harian — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'} — {fmtDateLong(sDate || today)}</h3>
@@ -1315,7 +1315,6 @@ export default function Page() {
                   {stokSub === 'tas' && (
                     <div style={S.panel}>
                       <h3 style={S.h3}>Stok Bahan Spunbond di Cikupa — Total {fmtNum(cikupaShownTotal)} Roll</h3>
-                      <input type="text" value={stokSearch} onChange={(e) => setStokSearch(e.target.value)} placeholder="Cari warna bahan..." aria-label="Cari warna bahan" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
                       <div style={S.tableWrap}>
                         <table style={S.table}>
                           <thead>
