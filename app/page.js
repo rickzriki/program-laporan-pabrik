@@ -281,6 +281,8 @@ export default function Page() {
   const [manageMat, setManageMat] = useState(false);
   const [manageItems, setManageItems] = useState(false);
   const [manageCikupa, setManageCikupa] = useState(false);
+  // Toggle "Kelola (edit/hapus)" riwayat mutasi kartu material (per lini, default tertutup)
+  const [manageMut, setManageMut] = useState({ tas: false, injeksi: false });
   // Form mutasi kartu stok
   const [mDate, setMDate] = useState('');
   const [mType, setMType] = useState('KB');
@@ -1219,11 +1221,14 @@ export default function Page() {
                           </div>
                         </form>
                         <h4 style={S.secttl}>Riwayat Mutasi</h4>
+                        <div style={{ marginBottom: 10 }}>
+                          <button type="button" style={S.btnSec} onClick={() => setProdField(stokSub, setManageMut, !manageMut[stokSub])}>{manageMut[stokSub] ? 'Tutup Kelola' : 'Kelola (edit/hapus)'}</button>
+                        </div>
                         {!cardEntries.length ? <div style={S.empty}>Belum ada mutasi untuk material ini.</div> : (
                           <div style={S.tableWrap}>
                             <table style={S.table}>
                               <thead>
-                                <tr><th style={S.th}>No</th><th style={S.th}>Tanggal</th><th style={S.th}>Keterangan</th><th style={S.thR}>Masuk</th><th style={S.thR}>Keluar</th><th style={S.thR}>Sisa</th><th style={S.th}></th></tr>
+                                <tr><th style={S.th}>No</th><th style={S.th}>Tanggal</th><th style={S.th}>Keterangan</th><th style={S.thR}>Masuk</th><th style={S.thR}>Keluar</th><th style={S.thR}>Sisa</th>{manageMut[stokSub] ? <th style={S.th}></th> : null}</tr>
                               </thead>
                               <tbody>
                                 {cardEntries.map((e, i) => (
@@ -1234,10 +1239,12 @@ export default function Page() {
                                     <td style={S.tdR}>{e.type === 'KB' ? '' : fmtNum(parseNumOr0(e.masuk))}</td>
                                     <td style={S.tdR}>{e.type === 'KB' ? fmtNum(parseNumOr0(e.keluar)) : ''}</td>
                                     <td style={S.tdNum}>{fmtNum(e.sisa)}</td>
-                                    <td style={{ ...S.td, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                      <button type="button" style={{ ...S.btnSec, marginRight: 6 }} onClick={() => editMutation(e)}>Edit</button>
-                                      <button type="button" style={S.btnDanger} onClick={() => deleteMutation(e.id)}>Hapus</button>
-                                    </td>
+                                    {manageMut[stokSub] ? (
+                                      <td style={{ ...S.td, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        <button type="button" style={{ ...S.btnMini, marginRight: 6 }} onClick={() => editMutation(e)}>Edit</button>
+                                        <button type="button" style={S.btnMiniDanger} onClick={() => deleteMutation(e.id)}>Hapus</button>
+                                      </td>
+                                    ) : null}
                                   </tr>
                                 ))}
                               </tbody>
