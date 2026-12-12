@@ -165,7 +165,21 @@ function storedRow(doc, date, cat, itemId) {
 function normName(s) {
   return String(s || '').toUpperCase().trim().replace(/\s+/g, ' ');
 }
-// Indeks jumlah produksi per (tanggal, lini, nama ternormalisasi, satuan), di-cache per dokumen.
+// Normalisasi kode produk: huruf besar, spasi dirapikan (kode kosong tetap kosong).
+function normCode(s) {
+  return String(s || '').toUpperCase().trim().replace(/\s+/g, ' ');
+}
+// Cari finish good berdasarkan kode di lini tertentu (tas -> fg-tas, injeksi -> fg-injeksi).
+// Mengembalikan item-nya, atau null bila kode kosong/tidak dikenal.
+function fgByCode(items, line, code) {
+  const c = normCode(code);
+  if (!c) return null;
+  const cat = line === 'tas' ? 'fg-tas' : 'fg-injeksi';
+  return (items || []).find((it) => it.category === cat && normCode(it.code) === c) || null;
+}
+// Indeks entri produksi per (tanggal, lini, satuan), di-cache per dokumen.
+// Tiap entri menyimpan kode & nama ternormalisasi supaya pencocokan kode-atau-nama
+// tidak menghitung entri yang sama dua kali.
 const autoIndexCache = new WeakMap();
 function autoIndex(doc) {
   let idx = autoIndexCache.get(doc);
@@ -173,20 +187,26 @@ function autoIndex(doc) {
   idx = {};
   (doc.productionEntries || []).forEach((e) => {
     if (!e || !e.date || !e.line) return;
-    const key = `${e.date}|${e.line}|${normName(e.product)}|${e.unit}`;
-    idx[key] = (idx[key] || 0) + parseNumOr0(e.qty);
+    const key = `${e.date}|${e.line}|${e.unit}`;
+    if (!idx[key]) idx[key] = [];
+    idx[key].push({ code: normCode(e.code), name: normName(e.product), qty: parseNumOr0(e.qty) });
   });
   autoIndexCache.set(doc, idx);
   return idx;
 }
 // QTY IN otomatis dari entri produksi: jumlah hasil produksi pada tanggal yang sama
-// yang namanya sama dengan nama finish good dan satuannya sama.
+// dan satuan yang sama, yang kodenya sama dengan kode finish good (bila kode terisi)
+// ATAU namanya sama dengan nama finish good. Kode menggantikan syarat nama,
+// tapi satuan tetap harus sama. Entri lama tanpa kode tetap masuk lewat nama+satuan.
 // Kategori fg-tas hanya dari lini tas, fg-injeksi hanya dari lini injeksi;
 // pasta & pigmen selalu 0 (bahan baku tetap diisi manual).
 function autoInOf(doc, date, cat, item) {
   if (!item || (cat !== 'fg-tas' && cat !== 'fg-injeksi')) return 0;
   const line = cat === 'fg-tas' ? 'tas' : 'injeksi';
-  return autoIndex(doc)[`${date}|${line}|${normName(item.name)}|${item.unit}`] || 0;
+  const list = autoIndex(doc)[`${date}|${line}|${item.unit}`] || [];
+  const itemCode = normCode(item.code);
+  const itemName = normName(item.name);
+  return list.reduce((sum, e) => sum + (((itemCode && e.code === itemCode) || e.name === itemName) ? e.qty : 0), 0);
 }
 // SOH satu item di satu tanggal, dari baris tersimpan (BEGIN tersimpan, kalau kosong pakai SOH hari sebelumnya).
 function sohOf(doc, date, cat, itemId) {
@@ -315,6 +335,7 @@ export default function Page() {
   const [prodDate, setProdDate] = useState({ tas: '', injeksi: '' });
   const [pMachine, setPMachine] = useState({ tas: '', injeksi: '' });
   const [pOperator, setPOperator] = useState({ tas: '', injeksi: '' });
+  const [pCode, setPCode] = useState({ tas: '', injeksi: '' });
   const [pProduct, setPProduct] = useState({ tas: '', injeksi: '' });
   const [pQty, setPQty] = useState({ tas: '', injeksi: '' });
   const [pUnit, setPUnit] = useState({ tas: 'ROLL', injeksi: 'PCS' });
@@ -543,11 +564,11 @@ export default function Page() {
       const wb = XLSX.utils.book_new();
       const title = line === 'tas' ? 'LAPORAN HARIAN PRODUKSI MESIN TAS' : 'LAPORAN HARIAN PRODUKSI MESIN INJECTION';
       wb.Props = { Title: `${title} — ${date}`, Subject: 'Laporan Pabrik PT Meleo Mahkota Abadi', Creator: 'Laporan Pabrik — PT. Meleo Mahkota Abadi', CreatedDate: new Date() };
-      const aoa = [[title], [fmtDateLong(date)], [], ['NO', 'MESIN', 'OPERATOR', 'PRODUK', 'HASIL', 'SATUAN', 'SHIFT']];
+      const aoa = [[title], [fmtDateLong(date)], [], ['NO', 'MESIN', 'OPERATOR', 'KODE', 'PRODUK', 'HASIL', 'SATUAN', 'SHIFT']];
       const ordered = [...list].sort((a, b) => (a.shift === b.shift ? 0 : a.shift === 'Malam' ? -1 : 1));
-      ordered.forEach((e, i) => aoa.push([i + 1, e.machine, e.operator, e.product, e.qty, e.unit, e.shift]));
+      ordered.forEach((e, i) => aoa.push([i + 1, e.machine, e.operator, e.code || '', e.product, e.qty, e.unit, e.shift]));
       const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws['!cols'] = [{ wch: 5 }, { wch: 18 }, { wch: 24 }, { wch: 40 }, { wch: 12 }, { wch: 9 }, { wch: 9 }];
+      ws['!cols'] = [{ wch: 5 }, { wch: 18 }, { wch: 24 }, { wch: 10 }, { wch: 40 }, { wch: 12 }, { wch: 9 }, { wch: 9 }];
       XLSX.utils.book_append_sheet(wb, ws, 'Produksi');
       const note = (dailyNotes || {})[`${line}|${date}`] || '';
       const sum = [['Ringkasan'], ['Laporan', title], ['Tanggal', fmtDateLong(date)], ['Jumlah entri', list.length], ['Shift Malam', list.filter((e) => e.shift === 'Malam').length, 'entri'], ['Shift Pagi', list.filter((e) => e.shift === 'Pagi').length, 'entri'], [], ['Note harian', note]];
@@ -776,7 +797,7 @@ export default function Page() {
             </tfoot>
           </table>
         </div>
-        <p style={S.hint}>BEGIN terisi otomatis dari SOH hari sebelumnya dan bisa dikoreksi manual. Angka boleh pakai koma desimal (contoh: 7,2). SOH = BEGIN + QTY IN − QTY OUT.{cat.startsWith('fg') ? ' QTY IN = isian manual + hasil produksi otomatis; nama produk harus sama dengan nama finish good dan satuannya harus sama.' : ''}</p>
+        <p style={S.hint}>BEGIN terisi otomatis dari SOH hari sebelumnya dan bisa dikoreksi manual. Angka boleh pakai koma desimal (contoh: 7,2). SOH = BEGIN + QTY IN − QTY OUT.{cat.startsWith('fg') ? ' QTY IN = isian manual + hasil produksi otomatis; isi Kode Produk di entri produksi, atau nama produk dan satuan harus sama dengan finish good.' : ''}</p>
       </div>
     );
   };
@@ -848,11 +869,23 @@ export default function Page() {
   function setProdField(line, setter, value) {
     setter((prev) => ({ ...prev, [line]: value }));
   }
+  // Ketik Kode Produk: bila kodenya cocok dengan finish good di lini itu,
+  // Produk dan Satuan terisi sendiri mengikuti finish good tersebut
+  // (tetap bisa diubah sesudahnya). Kode kosong/tidak cocok: tidak ada yang berubah.
+  function onProdCodeChange(line, value) {
+    setProdField(line, setPCode, value);
+    const fg = fgByCode(dailyItems, line, value);
+    if (fg) {
+      setProdField(line, setPProduct, fg.name);
+      setProdField(line, setPUnit, fg.unit);
+    }
+  }
   function submitProduction(line, e) {
     e.preventDefault();
     const date = prodDate[line] || todayWIB();
     const machine = pMachine[line].trim();
     const operator = pOperator[line].trim();
+    const code = pCode[line].trim();
     const product = pProduct[line].trim();
     const qty = parseNum(pQty[line]);
     const unit = pUnit[line];
@@ -863,7 +896,7 @@ export default function Page() {
     if (!operator) return setMsg({ kind: 'err', text: 'Operator wajib diisi.' });
     if (!product) return setMsg({ kind: 'err', text: 'Produk wajib diisi.' });
     if (qty === null || qty < 0) return setMsg({ kind: 'err', text: 'Hasil wajib diisi angka.' });
-    const rec = { id: pEditId[line] || uid(), line, date, machine, operator, product, qty, unit, shift };
+    const rec = { id: pEditId[line] || uid(), line, date, machine, operator, code, product, qty, unit, shift };
     const next = {
       ...doc,
       productionEntries: pEditId[line]
@@ -873,6 +906,7 @@ export default function Page() {
     saveDoc(next);
     setPMachine((prev) => ({ ...prev, [line]: '' }));
     setPOperator((prev) => ({ ...prev, [line]: '' }));
+    setPCode((prev) => ({ ...prev, [line]: '' }));
     setPProduct((prev) => ({ ...prev, [line]: '' }));
     setPQty((prev) => ({ ...prev, [line]: '' }));
     setPEditId((prev) => ({ ...prev, [line]: null }));
@@ -883,6 +917,7 @@ export default function Page() {
     setProdDate((prev) => ({ ...prev, [line]: en.date }));
     setPMachine((prev) => ({ ...prev, [line]: en.machine }));
     setPOperator((prev) => ({ ...prev, [line]: en.operator }));
+    setPCode((prev) => ({ ...prev, [line]: en.code || '' }));
     setPProduct((prev) => ({ ...prev, [line]: en.product }));
     setPQty((prev) => ({ ...prev, [line]: String(en.qty) }));
     setPUnit((prev) => ({ ...prev, [line]: en.unit }));
@@ -936,19 +971,25 @@ export default function Page() {
                 <input id={`pop-${line}`} type="text" style={S.input} value={pOperator[line]} onChange={(e) => setProdField(line, setPOperator, e.target.value)} placeholder="Nama operator (boleh lebih dari satu)" />
               </div>
               <div>
-                <label style={S.label} htmlFor={`pprod-${line}`}>Produk <span style={S.req}>*</span></label>
-                <input id={`pprod-${line}`} type="text" style={S.input} value={pProduct[line]} onChange={(e) => setProdField(line, setPProduct, e.target.value)} placeholder="Nama produk" />
+                <label style={S.label} htmlFor={`pcode-${line}`}>Kode Produk</label>
+                <input id={`pcode-${line}`} type="text" style={S.input} value={pCode[line]} onChange={(e) => onProdCodeChange(line, e.target.value)} placeholder={line === 'tas' ? 'Contoh: 50001 (boleh kosong)' : 'Contoh: 40001 (boleh kosong)'} />
               </div>
             </div>
             <div style={S.grid2}>
               <div>
+                <label style={S.label} htmlFor={`pprod-${line}`}>Produk <span style={S.req}>*</span></label>
+                <input id={`pprod-${line}`} type="text" style={S.input} value={pProduct[line]} onChange={(e) => setProdField(line, setPProduct, e.target.value)} placeholder="Nama produk" />
+              </div>
+              <div>
                 <label style={S.label} htmlFor={`pqty-${line}`}>Hasil <span style={S.req}>*</span></label>
                 <input id={`pqty-${line}`} type="text" inputMode="decimal" style={S.input} value={pQty[line]} onChange={(e) => setProdField(line, setPQty, e.target.value)} placeholder="Jumlah hasil" />
               </div>
+            </div>
+            <div style={S.grid2}>
               <div>
                 <label style={S.label} htmlFor={`punit-${line}`}>Satuan</label>
                 <select id={`punit-${line}`} style={S.select} value={pUnit[line]} onChange={(e) => setProdField(line, setPUnit, e.target.value)}>
-                  {PROD_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  {[...new Set([...PROD_UNITS, pUnit[line]])].map((u) => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
             </div>
@@ -965,6 +1006,7 @@ export default function Page() {
                   setPEditId((prev) => ({ ...prev, [line]: null }));
                   setPMachine((prev) => ({ ...prev, [line]: '' }));
                   setPOperator((prev) => ({ ...prev, [line]: '' }));
+                  setPCode((prev) => ({ ...prev, [line]: '' }));
                   setPProduct((prev) => ({ ...prev, [line]: '' }));
                   setPQty((prev) => ({ ...prev, [line]: '' }));
                 }}>Batal Edit</button>
@@ -982,7 +1024,7 @@ export default function Page() {
           {list.map((e) => (
             <div key={e.id} style={S.entry}>
               <div style={S.entryTop}>
-                <span style={S.job}>{e.product}</span>
+                <span style={S.job}>{e.code ? `${e.code} — ${e.product}` : e.product}</span>
                 <span style={S.qty}>{fmtNum(e.qty)} {e.unit}</span>
               </div>
               <div style={S.entrySub}>
