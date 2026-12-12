@@ -321,6 +321,8 @@ export default function Page() {
   const [pEditId, setPEditId] = useState({ tas: null, injeksi: null });
   const [noteDraft, setNoteDraft] = useState({ tas: '', injeksi: '' });
   const [noteLoadedFor, setNoteLoadedFor] = useState({ tas: '', injeksi: '' });
+  // Toggle "Kelola (edit/hapus)" daftar entri produksi (per lini, default tertutup)
+  const [manageProd, setManageProd] = useState({ tas: false, injeksi: false });
 
   // Hasil Produksi
   const [hLine, setHLine] = useState('tas');
@@ -971,6 +973,9 @@ export default function Page() {
         </div>
         <div style={S.panel}>
           <h3 style={S.h3}>Entri {fmtDateLong(date)} — {list.length} entri</h3>
+          <div style={{ marginBottom: 10 }}>
+            <button type="button" style={S.btnSec} onClick={() => setProdField(line, setManageProd, !manageProd[line])}>{manageProd[line] ? 'Tutup Kelola' : 'Kelola (edit/hapus)'}</button>
+          </div>
           {!list.length ? <div style={S.empty}>Belum ada entri produksi pada tanggal ini.</div> : null}
           {list.map((e) => (
             <div key={e.id} style={S.entry}>
@@ -982,10 +987,12 @@ export default function Page() {
                 <span style={{ ...S.who, marginTop: 0 }}>
                   <span style={{ ...S.machine, marginTop: 0 }}>Mesin: {e.machine}</span> · {e.operator} — <span style={S.tagShift(e.shift)}>Shift {e.shift}</span>
                 </span>
-                <span style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-                  <button type="button" style={S.btnMini} onClick={() => editProduction(line, e)}>Edit</button>
-                  <button type="button" style={S.btnMiniDanger} onClick={() => deleteProduction(e.id)}>Hapus</button>
-                </span>
+                {manageProd[line] ? (
+                  <span style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+                    <button type="button" style={S.btnMini} onClick={() => editProduction(line, e)}>Edit</button>
+                    <button type="button" style={S.btnMiniDanger} onClick={() => deleteProduction(e.id)}>Hapus</button>
+                  </span>
+                ) : null}
               </div>
             </div>
           ))}
