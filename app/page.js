@@ -241,6 +241,26 @@ function hasStockAwal(doc, materialId) {
   return (doc.stockEntries || []).some((e) => e.materialId === materialId && e.type === 'STOCK AWAL');
 }
 
+// Ringkasan harian per material dari mutasi kartu stok (read-only, turunan).
+// BEGIN = SISA akhir hari sebelum tanggal itu; IN = jumlah masuk (PB + STOCK AWAL)
+// hari itu; OUT = jumlah keluar (KB) hari itu; SOH = BEGIN + IN - OUT.
+function matDailyRow(doc, materialId, date) {
+  const rows = cardRows(doc, materialId);
+  let begin = 0;
+  let inn = 0;
+  let out = 0;
+  const notes = [];
+  for (const e of rows) {
+    if ((e.date || '') < date) begin = e.sisa;
+    else if (e.date === date) {
+      inn += parseNumOr0(e.masuk);
+      out += parseNumOr0(e.keluar);
+      notes.push(e.type === 'STOCK AWAL' ? 'STOCK AWAL' : `${e.type} (${e.note || ''})${e.night ? ' — shift malam' : ''}`);
+    }
+  }
+  return { begin, in: inn, out, soh: begin + inn - out, ket: notes.length ? notes.join('; ') : '—' };
+}
+
 export default function Page() {
   const [doc, setDoc] = useState(emptyDocState());
   const [loading, setLoading] = useState(true);
@@ -754,6 +774,69 @@ export default function Page() {
     );
   };
 
+  // Tabel laporan harian bahan baku (turunan mutasi kartu stok, read-only).
+  const renderMatDailyTable = (date, line) => {
+    const q = stokSearch.trim().toLowerCase();
+    const list = materials.filter((m) => m.line === line);
+    if (!list.length) return <div style={S.empty}>Belum ada material untuk lini ini.</div>;
+    const shown = q
+      ? list.filter((m) => [m.name, m.supplier, m.spec].some((f) => String(f || '').toLowerCase().includes(q)))
+      : list;
+    const rows = shown.map((m) => ({ m, ...matDailyRow(doc, m.id, date) }));
+    const totBegin = rows.reduce((a, r) => a + r.begin, 0);
+    const totIn = rows.reduce((a, r) => a + r.in, 0);
+    const totOut = rows.reduce((a, r) => a + r.out, 0);
+    const totSoh = rows.reduce((a, r) => a + r.soh, 0);
+    return (
+      <div>
+        <div style={S.tableWrap}>
+          <table style={S.table}>
+            <thead>
+              <tr>
+                <th style={S.th}>No</th>
+                <th style={S.th}>Material</th>
+                <th style={S.th}>Satuan</th>
+                <th style={S.thR}>Begin</th>
+                <th style={S.thR}>Qty In</th>
+                <th style={S.thR}>Qty Out</th>
+                <th style={S.thR}>SOH</th>
+                <th style={S.th}>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.m.id}>
+                  <td style={S.td}>{i + 1}</td>
+                  <td style={S.td}>{r.m.name}</td>
+                  <td style={S.td}>{r.m.unit}</td>
+                  <td style={S.tdR}>{fmtNum(r.begin)}</td>
+                  <td style={S.tdR}>{fmtNum(r.in)}</td>
+                  <td style={S.tdR}>{fmtNum(r.out)}</td>
+                  <td style={S.tdNum}>{fmtNum(r.soh)}</td>
+                  <td style={S.td}>{r.ket}</td>
+                </tr>
+              ))}
+              {q && rows.length === 0 ? (
+                <tr><td colSpan={8} style={{ ...S.td, color: '#6b7280' }}>Tidak ada hasil untuk "{stokSearch.trim()}"</td></tr>
+              ) : null}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td style={{ ...S.td, fontWeight: 800 }} colSpan={3}>TOTAL</td>
+                <td style={S.tdNum}>{fmtNum(totBegin)}</td>
+                <td style={S.tdNum}>{fmtNum(totIn)}</td>
+                <td style={S.tdNum}>{fmtNum(totOut)}</td>
+                <td style={S.tdNum}>{fmtNum(totSoh)}</td>
+                <td style={S.td}></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p style={S.hint}>Diambil dari mutasi PB/KB — isi lewat kartu material.</p>
+      </div>
+    );
+  };
+
   /* ---------- Produksi ---------- */
   function setProdField(line, setter, value) {
     setter((prev) => ({ ...prev, [line]: value }));
@@ -1071,6 +1154,14 @@ export default function Page() {
 
               {(stokSub === 'tas' || stokSub === 'injeksi') && (
                 <div>
+                  <div style={S.panel}>
+                    <h3 style={S.h3}>Laporan Harian — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'} — {fmtDateLong(sDate || today)}</h3>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+                      <label style={{ ...S.label, marginBottom: 0 }} htmlFor="sdate-mat">Tanggal</label>
+                      <input id="sdate-mat" type="date" style={{ ...S.input, width: 180, marginBottom: 0 }} value={sDate || today} onChange={(e) => setSDate(e.target.value)} />
+                    </div>
+                    {renderMatDailyTable(sDate || today, stokSub)}
+                  </div>
                   <div style={S.panel}>
                     <h3 style={S.h3}>Kartu Stok — {stokSub === 'tas' ? 'Bahan Baku Mesin Tas' : 'Bahan Baku Mesin Injection'}</h3>
                     <input type="text" value={stokSearch} onChange={(e) => setStokSearch(e.target.value)} placeholder="Cari nama material..." aria-label="Cari nama material" style={{ ...S.input, maxWidth: 340, marginBottom: 12 }} />
