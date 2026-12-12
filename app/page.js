@@ -95,6 +95,8 @@ const S = {
   segWrap: { display: 'inline-flex', gap: 6, padding: 4, background: '#f3f4f6', borderRadius: 10, marginBottom: 10, flexWrap: 'wrap' },
   err: { color: '#dc2626', fontSize: 13, margin: '8px 0' },
   ok: { color: GREEN_DARK, fontSize: 13, margin: '8px 0' },
+  warnBox: { background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 10 },
+  warnNote: { color: '#b45309', fontSize: 12, fontWeight: 600, marginTop: 4 },
   hint: { fontSize: 13, color: '#6b7280', lineHeight: 1.5, margin: '0 0 12px' },
   fieldHint: { fontSize: 12, color: '#6b7280', margin: '-4px 0 10px' },
   req: { color: '#dc2626' },
@@ -207,6 +209,29 @@ function autoInOf(doc, date, cat, item) {
   const itemCode = normCode(item.code);
   const itemName = normName(item.name);
   return list.reduce((sum, e) => sum + (((itemCode && e.code === itemCode) || e.name === itemName) ? e.qty : 0), 0);
+}
+// Alasan entri produksi tidak masuk QTY IN Hasil Produksi, atau null bila cocok.
+// Memakai aturan pencocokan yang sama persis dengan autoInOf (lini sama, satuan
+// sama, dan kode sama ATAU nama sama); tanggal tidak menentukan cocok/tidak karena
+// entri masuk QTY IN pada tanggalnya sendiri. Peringatan ini hanya informasi —
+// sebagian entri mungkin memang bukan finish good (pekerjaan proses).
+function prodMatchWarning(items, entry) {
+  if (!entry) return null;
+  const cat = entry.line === 'tas' ? 'fg-tas' : entry.line === 'injeksi' ? 'fg-injeksi' : null;
+  if (!cat) return null;
+  const fgItems = (items || []).filter((it) => it.category === cat);
+  const code = normCode(entry.code);
+  const name = normName(entry.product);
+  const matched = fgItems.some((it) => it.unit === entry.unit && ((code && normCode(it.code) === code) || normName(it.name) === name));
+  if (matched) return null;
+  if (code) {
+    const byCode = fgByCode(items, entry.line, code);
+    if (!byCode) return 'kode tidak ditemukan';
+    return `satuan beda (finish good: ${byCode.unit})`;
+  }
+  const byName = fgItems.find((it) => normName(it.name) === name);
+  if (!byName) return 'nama tidak cocok';
+  return `satuan beda (finish good: ${byName.unit})`;
 }
 // SOH satu item di satu tanggal, dari baris tersimpan (BEGIN tersimpan, kalau kosong pakai SOH hari sebelumnya).
 function sohOf(doc, date, cat, itemId) {
@@ -944,6 +969,10 @@ export default function Page() {
     const msg = pMsg[line];
     const title = line === 'tas' ? 'Mesin Tas' : 'Mesin Injection';
     const noteKey = `${line}|${date}`;
+    // Peringatan entri yang tidak masuk Hasil Produksi (informasi saja, tidak memblokir).
+    const warnings = {};
+    list.forEach((e) => { warnings[e.id] = prodMatchWarning(dailyItems, e); });
+    const warnCount = list.filter((e) => warnings[e.id]).length;
     return (
       <div>
         <h1 style={S.h1}>{title}</h1>
@@ -1017,6 +1046,7 @@ export default function Page() {
         </div>
         <div style={S.panel}>
           <h3 style={S.h3}>Entri {fmtDateLong(date)} — {list.length} entri</h3>
+          {warnCount ? <div style={S.warnBox}>⚠️ {warnCount} entri tanggal ini tidak masuk ke Hasil Produksi — periksa kode/nama/satuannya.</div> : null}
           <div style={{ marginBottom: 10 }}>
             <button type="button" style={S.btnSec} onClick={() => setProdField(line, setManageProd, !manageProd[line])}>{manageProd[line] ? 'Tutup Kelola' : 'Kelola (edit/hapus)'}</button>
           </div>
@@ -1038,6 +1068,7 @@ export default function Page() {
                   </span>
                 ) : null}
               </div>
+              {warnings[e.id] ? <div style={S.warnNote}>⚠️ Tidak masuk Hasil Produksi — {warnings[e.id]}</div> : null}
             </div>
           ))}
         </div>
